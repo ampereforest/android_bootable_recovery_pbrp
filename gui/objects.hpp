@@ -1244,6 +1244,8 @@ protected:
 	unsigned MaxLen;
 };
 
+#define KEY_HOLD_OFFSET 0x10000
+
 class HardwareKeyboard
 {
 public:
@@ -1255,7 +1257,8 @@ public:
 	int KeyDown(int key_code);
 	int KeyUp(int key_code);
 
-	// called by the input handler when holding a key down
+	// called by the input handler when a key crosses hold threshold or repeats
+	int KeyHold();
 	int KeyRepeat();
 
 	// called by multi-key actions to suppress key-release notifications

@@ -363,8 +363,10 @@ void InputHandler::processHoldAndRepeat()
 	{
 		LOGEVENT("KEY_HOLD: %d,%d\n", x, y);
 		gettimeofday(&touchStart, NULL);
-		key_status = KS_KEY_REPEAT;
-		kb->KeyRepeat();
+		if (kb->KeyHold())
+			key_status = KS_KEY_REPEAT;
+		else
+			key_status = KS_NONE;
 	}
 	else if (key_status == KS_KEY_REPEAT && mtime > key_repeat_ms)
 	{

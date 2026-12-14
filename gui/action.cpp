@@ -287,13 +287,16 @@ GUIAction::GUIAction(rapidxml::xml_node<>* node)
 	if (child)
 	{
 		attr = child->first_attribute("key");
+		if (!attr)
+			attr = child->first_attribute("hkey");
 		if (attr)
 		{
+			const bool is_hold = (strcmp(attr->name(), "hkey") == 0);
 			std::vector<std::string> keys = TWFunc::SplitString(attr->value(), "+");
 			for (size_t i = 0; i < keys.size(); ++i)
 			{
 				const int key = getKeyByName(keys[i]);
-				mKeys[key] = false;
+				mKeys[is_hold ? (key + KEY_HOLD_OFFSET) : key] = false;
 			}
 		}
 		else
@@ -336,6 +339,16 @@ int GUIAction::NotifyKey(int key, bool down)
 	// Else, check if all buttons are pressed, then consume their release events
 	// so they don't trigger one-button actions and reset mKeys pressed status
 	if (mKeys.size() == 1) {
+		if (key >= KEY_HOLD_OFFSET && down) {
+			HardwareKeyboard *kb = PageManager::GetHardwareKeyboard();
+			kb->ConsumeKeyRelease(key - KEY_HOLD_OFFSET);
+			itr->second = false;
+			doActions();
+#ifndef TW_NO_HAPTICS
+			DataManager::Vibrate("tw_button_vibrate");
+#endif
+			return 0;
+		}
 		if (!down && prevState) {
 			doActions();
 			return 0;

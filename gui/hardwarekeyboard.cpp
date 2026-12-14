@@ -35,7 +35,7 @@
 #include "twcommon.h"
 
 HardwareKeyboard::HardwareKeyboard()
- : mLastKeyChar(0)
+ : mLastKey(0), mLastKeyChar(0)
 {
 }
 
@@ -397,6 +397,8 @@ int HardwareKeyboard::KeyDown(int key_code)
 		mLastKey = key_code;
 		if (!PageManager::NotifyKey(key_code, true))
 			return 1;  // Return 1 to enable key repeat
+		if (key_code == KEY_POWER || key_code == KEY_VOLUMEUP)
+			return 1;  // Return 1 to enable PBRP hold-key (hkey) detection
 	}
 	return 0;
 }
@@ -407,10 +409,32 @@ int HardwareKeyboard::KeyUp(int key_code)
 	LOGERR("HardwareKeyboard::KeyUp %i\n", key_code);
 #endif
 	key_code = TranslateKeyCode(key_code);
+	if (mLastKey == key_code)
+		mLastKey = 0;
 	std::set<int>::iterator itr = mPressedKeys.find(key_code);
 	if (itr != mPressedKeys.end()) {
 		mPressedKeys.erase(itr);
 		PageManager::NotifyKey(key_code, false);
+	}
+	return 0;
+}
+
+int HardwareKeyboard::KeyHold()
+{
+#ifdef _EVENT_LOGGING
+	LOGERR("HardwareKeyboard::KeyHold: %i (char %i)\n", mLastKey, mLastKeyChar);
+#endif
+	if (mLastKeyChar) {
+		PageManager::NotifyCharInput(mLastKeyChar);
+		return 1;
+	}
+	if (mLastKey) {
+		if (PageManager::NotifyKey(mLastKey + KEY_HOLD_OFFSET, true) == 0) {
+			mLastKey = 0;
+			return 0;
+		}
+		PageManager::NotifyKey(mLastKey, true);
+		return 1;
 	}
 	return 0;
 }

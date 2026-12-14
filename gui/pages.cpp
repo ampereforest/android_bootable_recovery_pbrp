@@ -716,7 +716,7 @@ int Page::NotifyVarChange(std::string varName, std::string value)
 	std::vector<GUIObject*>::iterator iter;
 	for (iter = mObjects.begin(); iter != mObjects.end(); ++iter)
 	{
-		if ((*iter)->NotifyVarChange(varName, value))
+		if (*iter && (*iter)->NotifyVarChange(varName, value))
 			LOGERR("An action handler errored on NotifyVarChange.\n");
 	}
 	return 0;
@@ -1169,10 +1169,9 @@ int PageSet::Render(void)
 	if (ret < 0)
 		return ret;
 
-	std::vector<Page*>::iterator iter;
-
-	for (iter = mOverlays.begin(); iter != mOverlays.end(); iter++) {
-		ret = ((*iter) ? (*iter)->Render() : -1);
+	const std::vector<Page*> overlays = mOverlays;
+	for (Page* overlay : overlays) {
+		ret = (overlay ? overlay->Render() : -1);
 		if (ret < 0)
 			return ret;
 	}
@@ -1185,10 +1184,9 @@ int PageSet::Update(void)
 	if (result < 0)
 		return result;
 
-	std::vector<Page*>::iterator iter;
-
-	for (iter = mOverlays.begin(); iter != mOverlays.end(); iter++) {
-		const int ret = ((*iter) ? (*iter)->Update() : -1);
+	const std::vector<Page*> overlays = mOverlays;
+	for (Page* overlay : overlays) {
+		const int ret = (overlay ? overlay->Update() : -1);
 		if (ret < 0)
 			return ret;
 		result = std::max(result, ret);
@@ -1238,10 +1236,11 @@ int PageSet::SetKeyBoardFocus(int inFocus)
 
 int PageSet::NotifyVarChange(std::string varName, std::string value)
 {
-	std::vector<Page*>::iterator iter;
-
-	for (iter = mOverlays.begin(); iter != mOverlays.end(); iter++)
-		(*iter)->NotifyVarChange(varName, value);
+	const std::vector<Page*> overlays = mOverlays;
+	for (Page* overlay : overlays) {
+		if (overlay && std::find(mOverlays.begin(), mOverlays.end(), overlay) != mOverlays.end())
+			overlay->NotifyVarChange(varName, value);
+	}
 
 	return (mCurrentPage ? mCurrentPage->NotifyVarChange(varName, value) : -1);
 }
@@ -1641,11 +1640,13 @@ std::string PageManager::GetCurrentPage()
 
 int PageManager::ChangeOverlay(std::string name)
 {
+	if (!mCurrentSet)
+		return -1;
 	if (name.empty())
 		return mCurrentSet->SetOverlay(NULL);
 	else
 	{
-		Page* page = mCurrentSet ? mCurrentSet->FindPage(name) : NULL;
+		Page* page = mCurrentSet->FindPage(name);
 		return mCurrentSet->SetOverlay(page);
 	}
 }
