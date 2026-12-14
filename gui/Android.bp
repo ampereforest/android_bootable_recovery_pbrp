@@ -95,7 +95,6 @@ cc_library_static {
     ]
 }
 
-// Translator hook shared between the legacy message catalogue and libgui2.
 cc_library_shared {
     name: "libtwmsg_twrp",
     recovery: true,

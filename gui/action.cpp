@@ -1,3 +1,4 @@
+#include <algorithm>
 /*
 	Copyright 2013 bigbiff/Dees_Troy TeamWin
 	This file is part of TWRP/TeamWin Recovery Project.
@@ -204,6 +205,12 @@ GUIAction::GUIAction(rapidxml::xml_node<>* node)
 		ADD_ACTION(enableadb);
 		ADD_ACTION(enablefastboot);
 		ADD_ACTION(changeterminal);
+		ADD_ACTION_EX("change_terminal", changeterminal);
+		ADD_ACTION(change_root);
+		ADD_ACTION(exten);
+		ADD_ACTION(flashlight);
+		ADD_ACTION(flush_up_console);
+		ADD_ACTION(getprop);
 		ADD_ACTION(unmapsuperdevices);
 
 		// remember actions that run in the caller thread
@@ -249,6 +256,9 @@ GUIAction::GUIAction(rapidxml::xml_node<>* node)
         ADD_ACTION(wlantest);
 #endif
         ADD_ACTION(disableAVB2);
+		ADD_ACTION(change_codename);
+		ADD_ACTION(checkforapp);
+		ADD_ACTION(readfile);
 	}
 
 	// First, get the action
@@ -991,14 +1001,16 @@ int GUIAction::screenshot(std::string arg __unused)
 		strcpy(path, "/tmp/");
 	}
 
-	if (!TWFunc::CreateDirRecursive(path, 0775, uid, gid))
-		return 0;
+	if (!TWFunc::CreateDirRecursive(path, 0775, uid, gid)) {
+		strcpy(path, "/tmp/");
+		if (!TWFunc::CreateDirRecursive(path, 0775, uid, gid))
+			return 0;
+	}
 
 	tm = time(NULL);
 	path_len = strlen(path);
 
-	// Screenshot_2014-01-01-18-21-38.png
-	strftime(path+path_len, sizeof(path)-path_len, "Screenshot_%Y-%m-%d-%H-%M-%S.png", localtime(&tm));
+	strftime(path+path_len, sizeof(path)-path_len, "Screenshot_PBRP_%Y-%m-%d-%H-%M-%S.png", localtime(&tm));
 
 	int res = gr_save_screenshot(path);
 	if (res == 0) {
@@ -2754,3 +2766,116 @@ int GUIAction::wlantest(std::string arg __unused) {
     return 0;
 }
 #endif
+
+int GUIAction::change_codename(std::string arg)
+{
+	operation_start("Codename Changing");
+	std::string new_codename = arg;
+	DataManager::SetProgress(0);
+	new_codename.erase(std::remove(new_codename.begin(), new_codename.end(), '\n'), new_codename.end());
+	DataManager::SetProgress(50);
+	TWFunc::OverrideProperty(PB_PROP_DEVICE, new_codename);
+	DataManager::SetValue("pb_device", new_codename);
+	DataManager::SetProgress(100);
+	operation_end(0);
+	return 0;
+}
+
+int GUIAction::change_root(std::string arg __unused)
+{
+	return 0;
+}
+
+int GUIAction::checkforapp(std::string arg __unused)
+{
+	operation_start("Check for App");
+	DataManager::SetValue("tw_app_install_status", 2);
+	operation_end(0);
+	return 0;
+}
+
+int GUIAction::exten(std::string arg)
+{
+	if (!arg.empty()) {
+		size_t dot = arg.find_last_of('.');
+		std::string extn = (dot != std::string::npos) ? arg.substr(dot + 1) : "";
+		DataManager::SetValue("pb_file_extn", extn);
+	}
+	return 0;
+}
+
+int GUIAction::flashlight(std::string arg __unused)
+{
+	int br_value = DataManager::GetIntValue("pb_bright_value");
+	if (br_value <= 0) br_value = 255;
+	std::string flashp1 = "/sys/class/leds";
+	std::string bright = "/brightness";
+	std::string switch_path = TWFunc::IsPathExists(flashp1 + "/led:switch" + bright)
+	    ? (flashp1 + "/led:switch")
+	    : (flashp1 + "/led:switch_0");
+	std::string flashpath = flashp1 + "/flashlight" + bright;
+	if (!TWFunc::IsPathExists(flashpath)) {
+		DIR* d = opendir(flashp1.c_str());
+		if (d != nullptr) {
+			struct dirent* de;
+			while ((de = readdir(d)) != nullptr) {
+				std::string file = de->d_name;
+				if (file.find("torch") != std::string::npos) {
+					flashpath = flashp1 + "/" + file + bright;
+					break;
+				}
+			}
+			closedir(d);
+		}
+	}
+	if (TWFunc::IsPathExists(flashpath)) {
+		DataManager::SetValue(PB_FLASHLIGHT_THEME_SUPPORT, "1");
+		if (DataManager::GetIntValue("pb_torch_on") == 1) {
+			if (TWFunc::IsPathExists(switch_path + bright))
+				TWFunc::WriteToFile(switch_path + bright, "0");
+			TWFunc::WriteToFile(flashpath, "0");
+			DataManager::SetValue("pb_torch_on", "0");
+		} else {
+			TWFunc::WriteToFile(flashpath, std::to_string(br_value));
+			if (TWFunc::IsPathExists(switch_path + bright))
+				TWFunc::WriteToFile(switch_path + bright, "1");
+			DataManager::SetValue("pb_torch_on", "1");
+		}
+	}
+	return 0;
+}
+
+int GUIAction::flush_up_console(std::string arg __unused)
+{
+	GUIConsole::Clear_For_Retranslation();
+	return 0;
+}
+
+int GUIAction::getprop(std::string arg)
+{
+	DataManager::SetValue(PB_PROP_VALUE, android::base::GetProperty(arg, ""));
+	return 0;
+}
+
+int GUIAction::readfile(std::string arg __unused)
+{
+	operation_start("Read File");
+	if (simulate) {
+		simulate_progress_bar();
+	} else {
+		std::string name;
+		DataManager::GetValue("tw_filename1", name);
+		std::ifstream file(name);
+		if (file.is_open()) {
+			gui_msg(Msg(msg::kProcess, "pb_start_read=Started Process Read {1}")(name));
+			std::string line;
+			while (std::getline(file, line)) {
+				gui_print("%s\n", line.c_str());
+			}
+			file.close();
+		}
+		gui_msg(Msg(msg::kProcess, "pb_end_read=Ended Process Read {1}")(name));
+	}
+	operation_end(0);
+	return 0;
+}
